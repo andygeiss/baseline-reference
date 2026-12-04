@@ -22,7 +22,12 @@ at its root, job and why one line each; each bullet names its long form.
 
 ## Baseline pin
 
-Built against baseline commit **`c2d6734`**, untagged. It requires `ENV=prod` of a deployment and
+Built against baseline commit **`94cf437`**, untagged. The fixes from `c2d6734` to it ask
+for the password where the address reset links go to is changed, `ENV=prod` refused
+without `BASE_URL`, `gochat` exiting 2 on a token it cannot use and ending a stdin read on
+a second Ctrl-C, context errors wrapped with their operation, a full-page fallback beside
+every dialog, and a deletion sweep over every column; this reference now does all six.
+`c2d6734` requires `ENV=prod` of a deployment and
 prints the account delete with its counter, both of which this reference already did.
 `0a55366` moved TinyGo to 0.45.0; `f33cd46`
 moved `modernc.org/sqlite` to
