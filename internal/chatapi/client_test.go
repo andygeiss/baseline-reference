@@ -293,6 +293,11 @@ func TestACancelWhileTheAnswerIsReadReturnsTheContextsError(t *testing.T) {
 	if err != nil && strings.Contains(err.Error(), "not the JSON") {
 		t.Errorf("err = %v: the caller's own cancel reads as a bad answer", err)
 	}
+	// The cancel is wrapped with the operation it ended, not returned bare
+	// (patterns/go-http-client.md, One request, end to end).
+	if err != nil && !strings.Contains(err.Error(), "chatapi: decode answer") {
+		t.Errorf("err = %v, want it to name the operation", err)
+	}
 }
 
 func TestAnswerThatIsNotJSONIsAnError(t *testing.T) {

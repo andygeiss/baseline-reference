@@ -212,14 +212,15 @@ func (c *Client) do(req *http.Request, out any, retry bool) error {
 		if attempt > 0 {
 			select {
 			case <-req.Context().Done():
-				return req.Context().Err()
+				return fmt.Errorf("chatapi: %s %s: %w", req.Method, req.URL.Host, req.Context().Err())
 			case <-time.After(time.Duration(attempt) * 200 * time.Millisecond):
 			}
 		}
 		res, err := c.http.Do(req)
 		if err != nil {
 			if cerr := req.Context().Err(); cerr != nil {
-				return cerr // the context died, not the server
+				// The context died, not the server.
+				return fmt.Errorf("chatapi: %s %s: %w", req.Method, req.URL.Host, cerr)
 			}
 			// The type, never the text: net/http's text can quote the URL
 			// and the peer's bytes, and this error reaches stderr. The host,
@@ -260,11 +261,13 @@ func decode(res *http.Response, out any) error {
 			return nil
 		}
 		// Capped: a server that answers forever would otherwise fill this
-		// process. No %w: the decoder's text quotes the answer. The context's
-		// error first: a cancel that lands while the body is read is the
-		// caller giving up, not a bad answer.
+		// process. No %w on the decoder's error: its text quotes the answer.
+		// The context's error first, wrapped with the operation: a cancel that
+		// lands while the body is read is the caller giving up, not a bad
+		// answer, and errors.Is still finds it.
 		if err := json.UnmarshalRead(io.LimitReader(res.Body, maxBody), out); err != nil {
-			return cmp.Or(res.Request.Context().Err(), errors.New("chatapi: the answer is not the JSON this client expects"))
+			return fmt.Errorf("chatapi: decode answer: %w",
+				cmp.Or(res.Request.Context().Err(), errors.New("the answer is not the JSON this client expects")))
 		}
 		return nil
 
