@@ -22,7 +22,9 @@ at its root, job and why one line each; each bullet names its long form.
 
 ## Baseline pin
 
-Built against baseline commit **`0a55366`**, untagged. It moves TinyGo to 0.45.0; `f33cd46`
+Built against baseline commit **`c2d6734`**, untagged. It requires `ENV=prod` of a deployment and
+prints the account delete with its counter, both of which this reference already did.
+`0a55366` moved TinyGo to 0.45.0; `f33cd46`
 moved `modernc.org/sqlite` to
 v1.64.0, with the same libc v1.80.1; from v1.63.0 an empty BLOB reads as `[]byte{}`, and
 no attachment here is empty. `6e5f736` moved htmx to 4.0.2 and the driver to v1.62.0,
