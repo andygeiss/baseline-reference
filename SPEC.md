@@ -22,7 +22,8 @@ at its root, job and why one line each; each bullet names its long form.
 
 ## Baseline pin
 
-Built against baseline commit **`f33cd46`**, untagged. It moves `modernc.org/sqlite` to
+Built against baseline commit **`0a55366`**, untagged. It moves TinyGo to 0.45.0; `f33cd46`
+moved `modernc.org/sqlite` to
 v1.64.0, with the same libc v1.80.1; from v1.63.0 an empty BLOB reads as `[]byte{}`, and
 no attachment here is empty. `6e5f736` moved htmx to 4.0.2 and the driver to v1.62.0,
 whose `Commit` stops waiting once `BeginTx`'s context is done (`patterns/go-sqlite.md`
