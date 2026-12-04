@@ -18,8 +18,13 @@ import (
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	// The first signal cancels ctx, which a read from stdin never sees: `gochat
+	// post general -` waiting on a terminal would swallow every Ctrl-C after it.
+	// Unregistering on the first one lets the second end the tool
+	// (patterns/go-cli.md).
+	go func() { <-ctx.Done(); stop() }()
 
-	err := run(ctx, os.Args[1:], os.Stdout, os.Stderr)
+	err := run(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr)
 	switch {
 	case err == nil:
 	case errors.Is(err, errUsage):

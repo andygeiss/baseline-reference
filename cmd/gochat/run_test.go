@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json/v2"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -58,7 +59,7 @@ func call(t *testing.T, srv *httptest.Server, args ...string) (stdout, stderr st
 	t.Helper()
 	var out, errs bytes.Buffer
 	full := append([]string{args[0], "-addr", srv.URL, "-token-file", tokenFile(t)}, args[1:]...)
-	err = run(t.Context(), full, &out, &errs)
+	err = run(t.Context(), full, strings.NewReader(""), &out, &errs)
 	return out.String(), errs.String(), err
 }
 
@@ -165,6 +166,25 @@ func TestRunPost(t *testing.T) {
 			t.Errorf("message = %+v, want the body back with a sequence", msg)
 		}
 	})
+
+	// run takes stdin as a parameter, so `git log | gochat post general -`
+	// is tested without a process to feed it (patterns/go-cli.md).
+	t.Run("- reads the message from stdin", func(t *testing.T) {
+		var out, errs bytes.Buffer
+		args := []string{"post", "-addr", srv.URL, "-token-file", tokenFile(t), "-json", "general", "-"}
+		if err := run(t.Context(), args, strings.NewReader("from a pipe"), &out, &errs); err != nil {
+			t.Fatalf("run: %v (stderr: %s)", err, errs.String())
+		}
+		var msg struct {
+			Body string `json:"body"`
+		}
+		if err := json.Unmarshal(bytes.TrimSpace(out.Bytes()), &msg); err != nil {
+			t.Fatalf("stdout %q does not parse: %v", out.String(), err)
+		}
+		if msg.Body != "from a pipe" {
+			t.Errorf("body = %q, want what stdin held", msg.Body)
+		}
+	})
 }
 
 func TestRunWhoami(t *testing.T) {
@@ -206,7 +226,7 @@ func TestRunUsageErrors(t *testing.T) {
 				args = append([]string{args[0], "-addr", srv.URL}, args[1:]...)
 			}
 
-			err := run(t.Context(), args, &out, &errs)
+			err := run(t.Context(), args, strings.NewReader(""), &out, &errs)
 
 			// Exit 2 is the flag package's own convention for this, and scripts
 			// branch on it.
@@ -230,7 +250,7 @@ func TestRunHelpExitsZero(t *testing.T) {
 
 	for _, arg := range []string{"-h", "-help", "--help", "help"} {
 		var out, errs bytes.Buffer
-		if err := run(t.Context(), []string{arg}, &out, &errs); err != nil {
+		if err := run(t.Context(), []string{arg}, strings.NewReader(""), &out, &errs); err != nil {
 			t.Errorf("run(%s) = %v, want nil", arg, err)
 		}
 		if !strings.Contains(errs.String(), "Usage:") {
@@ -247,7 +267,7 @@ func TestFlagsAfterTheRoomAreExplained(t *testing.T) {
 	srv := fakeServer(t)
 
 	var out, errs bytes.Buffer
-	err := run(t.Context(), []string{"read", "-addr", srv.URL, "general", "-json"}, &out, &errs)
+	err := run(t.Context(), []string{"read", "-addr", srv.URL, "general", "-json"}, strings.NewReader(""), &out, &errs)
 
 	if !errors.Is(err, errUsage) {
 		t.Fatalf("err = %v, want errUsage", err)
@@ -261,7 +281,7 @@ func TestRunVersion(t *testing.T) {
 	t.Parallel()
 	var out, errs bytes.Buffer
 
-	if err := run(t.Context(), []string{"version"}, &out, &errs); err != nil {
+	if err := run(t.Context(), []string{"version"}, strings.NewReader(""), &out, &errs); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 
@@ -282,7 +302,7 @@ func TestServerFailuresBecomeAdvice(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	var out, errs bytes.Buffer
-	err := run(t.Context(), []string{"rooms", "-addr", srv.URL, "-token-file", tokenFile(t)}, &out, &errs)
+	err := run(t.Context(), []string{"rooms", "-addr", srv.URL, "-token-file", tokenFile(t)}, strings.NewReader(""), &out, &errs)
 
 	if err == nil {
 		t.Fatal("a 401 was treated as success")
@@ -313,7 +333,7 @@ func TestTokenComesFromTheFileFirst(t *testing.T) {
 	}
 
 	var out, errs bytes.Buffer
-	if err := run(t.Context(), []string{"whoami", "-addr", srv.URL, "-token-file", path}, &out, &errs); err != nil {
+	if err := run(t.Context(), []string{"whoami", "-addr", srv.URL, "-token-file", path}, strings.NewReader(""), &out, &errs); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 
@@ -335,7 +355,7 @@ func TestTokenFallsBackToTheEnvironment(t *testing.T) {
 	t.Setenv("GOCHAT_TOKEN_FILE", "")
 
 	var out, errs bytes.Buffer
-	if err := run(t.Context(), []string{"whoami", "-addr", srv.URL}, &out, &errs); err != nil {
+	if err := run(t.Context(), []string{"whoami", "-addr", srv.URL}, strings.NewReader(""), &out, &errs); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 
@@ -349,15 +369,17 @@ func TestAMissingTokenFileIsReported(t *testing.T) {
 	srv := fakeServer(t)
 	var out, errs bytes.Buffer
 
-	err := run(t.Context(), []string{"rooms", "-addr", srv.URL, "-token-file", "/no/such/file"}, &out, &errs)
+	err := run(t.Context(), []string{"rooms", "-addr", srv.URL, "-token-file", "/no/such/file"}, strings.NewReader(""), &out, &errs)
 
 	// Silently falling back to no token would answer "not signed in", which
 	// sends the reader looking in the wrong place.
-	if err == nil {
-		t.Fatal("a missing token file was ignored")
+	// A token that cannot be read is a configuration error: one line on
+	// stderr, exit 2 (patterns/go-cli.md, Config precedence).
+	if !errors.Is(err, errUsage) {
+		t.Fatalf("err = %v, want a usage error", err)
 	}
-	if !strings.Contains(err.Error(), "token file") {
-		t.Errorf("err = %v, want it to name the token file", err)
+	if !strings.Contains(errs.String(), "token file") || strings.Count(errs.String(), "\n") != 1 {
+		t.Errorf("stderr = %q, want one line naming the token file", errs.String())
 	}
 }
 
@@ -446,12 +468,12 @@ func TestATokenWithAControlCharacterIsRefused(t *testing.T) {
 		"in the environment": {"whoami", "-addr", srv.URL},
 	} {
 		var out, errs bytes.Buffer
-		err := run(t.Context(), args, &out, &errs)
-		if err == nil {
-			t.Fatalf("%s: a token with a control character was accepted", name)
+		err := run(t.Context(), args, strings.NewReader(""), &out, &errs)
+		if !errors.Is(err, errUsage) {
+			t.Fatalf("%s: err = %v, want a usage error", name, err)
 		}
-		if !strings.Contains(err.Error(), "control character") {
-			t.Errorf("%s: err = %v, want it to say what is wrong with the token", name, err)
+		if !strings.Contains(errs.String(), "control character") || strings.Count(errs.String(), "\n") != 1 {
+			t.Errorf("%s: stderr = %q, want one line saying what is wrong with the token", name, errs.String())
 		}
 		for _, leak := range []string{"gochat_first", "gochat_second", "gochat_with_a"} {
 			if strings.Contains(err.Error()+errs.String(), leak) {
@@ -476,11 +498,11 @@ func TestATokenMayEndInALineBreak(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Setenv("GOCHAT_TOKEN", "gochat_not_this_one")
-		if got, err := readToken(path); err != nil || string(got) != "gochat_token" {
+		if got, err := readToken(path, io.Discard); err != nil || string(got) != "gochat_token" {
 			t.Errorf("readToken from a file ending %q = %q, %v; want gochat_token", ending, string(got), err)
 		}
 		t.Setenv("GOCHAT_TOKEN", "gochat_token"+ending)
-		if got, err := readToken(""); err != nil || string(got) != "gochat_token" {
+		if got, err := readToken("", io.Discard); err != nil || string(got) != "gochat_token" {
 			t.Errorf("readToken from a variable ending %q = %q, %v; want gochat_token", ending, string(got), err)
 		}
 	}

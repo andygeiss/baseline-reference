@@ -978,7 +978,7 @@ printf '%s\n%s\n' "$SECRET" "gochat_pasted_twice" > "$WORKDIR/token-two-lines"
 set +e
 GOCHAT_TOKEN_FILE="$WORKDIR/token-two-lines" "$WORKDIR/gochat" whoami >/dev/null 2>"$WORKDIR/token.err"; CODE=$?
 set -e
-[ "$CODE" = "1" ] || fail "a two-line token file exited $CODE, want 1"
+[ "$CODE" = "2" ] || fail "a two-line token file exited $CODE, want 2"
 grep -q 'control character' "$WORKDIR/token.err" || fail "the refusal does not say what is wrong: $(cat "$WORKDIR/token.err")"
 grep -q "$SECRET\|gochat_pasted_twice" "$WORKDIR/token.err" && fail "the refusal prints the token"
 
@@ -993,7 +993,7 @@ NL='
 set +e
 GOCHAT_TOKEN_FILE="" GOCHAT_TOKEN="$SECRET${NL}gochat_pasted_twice" "$WORKDIR/gochat" whoami >/dev/null 2>"$WORKDIR/token.err"; CODE=$?
 set -e
-[ "$CODE" = "1" ] || fail "a two-line token variable exited $CODE, want 1"
+[ "$CODE" = "2" ] || fail "a two-line token variable exited $CODE, want 2"
 grep -q 'control character' "$WORKDIR/token.err" || fail "the refusal does not say what is wrong: $(cat "$WORKDIR/token.err")"
 grep -q "$SECRET\|gochat_pasted_twice" "$WORKDIR/token.err" && fail "the refusal prints the token"
 unset GOCHAT_ADDR GOCHAT_TOKEN_FILE

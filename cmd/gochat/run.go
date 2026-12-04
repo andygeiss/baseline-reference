@@ -46,10 +46,11 @@ Prefer a file: an environment variable is inherited by every process this one
 starts, and printed by anything that inspects it. Make a token on the server's
 "You" page.
 
-Exit codes: 0 fine, 1 something failed, 2 you asked for something impossible.
+Exit codes: 0 fine, 1 something failed, 2 you asked for something impossible
+or the token cannot be used.
 `
 
-func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
 		fmt.Fprint(stderr, usage)
 		return errUsage
@@ -60,7 +61,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	case "read":
 		return runRead(ctx, args[1:], stdout, stderr)
 	case "post":
-		return runPost(ctx, args[1:], stdout, stderr)
+		return runPost(ctx, args[1:], stdin, stdout, stderr)
 	case "whoami":
 		return runWhoami(ctx, args[1:], stdout, stderr)
 	case "version":
@@ -92,14 +93,14 @@ func (c *common) bind(fs *flag.FlagSet) {
 	fs.StringVar(&c.addr, "addr", cmp.Or(os.Getenv("GOCHAT_ADDR"), "http://localhost:8080"),
 		"server address (env GOCHAT_ADDR)")
 	fs.StringVar(&c.tokenFile, "token-file", os.Getenv("GOCHAT_TOKEN_FILE"),
-		"file holding the API token (env GOCHAT_TOKEN_FILE; GOCHAT_TOKEN also works)")
+		"file holding the API token (env GOCHAT_TOKEN_FILE; GOCHAT_TOKEN works too, and every child process can read it)")
 	fs.BoolVar(&c.asJSON, "json", false, "emit one JSON object per line")
 }
 
 // client builds the API client, reading the token as late as possible so a
 // command that does not need one still runs.
-func (c *common) client() (*chatapi.Client, error) {
-	token, err := readToken(c.tokenFile)
+func (c *common) client(stderr io.Writer) (*chatapi.Client, error) {
+	token, err := readToken(c.tokenFile, stderr)
 	if err != nil {
 		return nil, err
 	}
@@ -125,18 +126,23 @@ func (Secret) MarshalText() ([]byte, error) { return []byte("REDACTED"), nil }
 // it is. A second line in the file is the usual way to get one, and net/http
 // then refuses the Authorization header on every request with an error that
 // names a header and no file (patterns/go-cli.md, Config precedence).
-func readToken(path string) (Secret, error) {
+//
+// A token that cannot be read or is refused is a configuration error, so it
+// prints one line and returns errUsage: the tool exits 2.
+func readToken(path string, stderr io.Writer) (Secret, error) {
 	from, token := "$GOCHAT_TOKEN", os.Getenv("GOCHAT_TOKEN")
 	if path != "" {
 		b, err := os.ReadFile(path)
 		if err != nil {
-			return "", fmt.Errorf("read token file: %w", err)
+			fmt.Fprintf(stderr, "gochat: read token file: %v\n", err)
+			return "", errUsage
 		}
 		from, token = "the token file "+path, string(b)
 	}
 	token = strings.TrimSpace(token)
 	if strings.ContainsFunc(token, unicode.IsControl) {
-		return "", fmt.Errorf("%s holds a control character: a token is one line, with nothing after it", from)
+		fmt.Fprintf(stderr, "gochat: %s holds a control character: a token is one line, with nothing after it\n", from)
+		return "", errUsage
 	}
 	return Secret(token), nil
 }
@@ -174,7 +180,7 @@ func runRooms(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	if fs.NArg() != 0 {
 		return noArguments("rooms", fs.Args(), stderr)
 	}
-	client, err := c.client()
+	client, err := c.client(stderr)
 	if err != nil {
 		return err
 	}
@@ -212,7 +218,7 @@ func runRead(ctx context.Context, args []string, stdout, stderr io.Writer) error
 		fmt.Fprintf(stderr, "gochat read needs exactly one room\n%s%s", flagOrderHint(fs.Args()), usage)
 		return errUsage
 	}
-	client, err := c.client()
+	client, err := c.client(stderr)
 	if err != nil {
 		return err
 	}
@@ -239,7 +245,7 @@ func runRead(ctx context.Context, args []string, stdout, stderr io.Writer) error
 	return nil
 }
 
-func runPost(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+func runPost(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	var c common
 	fs, err := parse("post", &c, args, stderr)
 	if fs == nil {
@@ -249,7 +255,7 @@ func runPost(ctx context.Context, args []string, stdout, stderr io.Writer) error
 		fmt.Fprintf(stderr, "gochat post needs a room and a message\n%s%s", flagOrderHint(fs.Args()), usage)
 		return errUsage
 	}
-	client, err := c.client()
+	client, err := c.client(stderr)
 	if err != nil {
 		return err
 	}
@@ -261,7 +267,7 @@ func runPost(ctx context.Context, args []string, stdout, stderr io.Writer) error
 	// No message, or the conventional "-": read it from stdin, so `git log |
 	// gochat post general -` works.
 	if body == "" || body == "-" {
-		b, err := io.ReadAll(io.LimitReader(os.Stdin, int64(domain.MaxBodyLen)*4+1))
+		b, err := io.ReadAll(io.LimitReader(stdin, int64(domain.MaxBodyLen)*4+1))
 		if err != nil {
 			return fmt.Errorf("reading the message from stdin: %w", err)
 		}
@@ -290,7 +296,7 @@ func runWhoami(ctx context.Context, args []string, stdout, stderr io.Writer) err
 	if fs.NArg() != 0 {
 		return noArguments("whoami", fs.Args(), stderr)
 	}
-	client, err := c.client()
+	client, err := c.client(stderr)
 	if err != nil {
 		return err
 	}
