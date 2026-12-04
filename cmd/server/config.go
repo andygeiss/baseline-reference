@@ -95,7 +95,7 @@ func parseConfig(args []string, stderr io.Writer) (Config, error) {
 	fs.StringVar(&c.DBPath, "database-url", cmp.Or(os.Getenv("DATABASE_URL"), "app.db"), "SQLite file path (env DATABASE_URL)")
 	level := fs.String("log-level", cmp.Or(os.Getenv("LOG_LEVEL"), "info"), "debug|info|warn|error (env LOG_LEVEL)")
 	fs.StringVar(&c.Assistant, "assistant", cmp.Or(os.Getenv("ASSISTANT"), "echo"), "echo|anthropic — who answers a mention (env ASSISTANT)")
-	base := fs.String("base-url", os.Getenv("BASE_URL"), "public address, e.g. https://chat.example.com — emailed links are built from it (env BASE_URL, default http://<host>:<port>)")
+	base := fs.String("base-url", os.Getenv("BASE_URL"), "public address, e.g. https://chat.example.com — emailed links are built from it (env BASE_URL, default http://<host>:<port>; required with ENV=prod)")
 	zone := fs.String("timezone", cmp.Or(os.Getenv("TIMEZONE"), "UTC"), "IANA zone every time is shown in, e.g. Europe/Berlin (env TIMEZONE)")
 	fs.StringVar(&c.Mailer, "mailer", cmp.Or(os.Getenv("MAILER"), "log"), "log|smtp — how a password-reset link is delivered (env MAILER)")
 	fs.StringVar(&c.SMTPAddr, "smtp-addr", os.Getenv("SMTP_ADDR"), "relay host:port, required by -mailer=smtp (env SMTP_ADDR)")
@@ -130,6 +130,12 @@ func parseConfig(args []string, stderr io.Writer) (Config, error) {
 	}
 	if c.Env != "dev" && c.Env != "prod" {
 		return Config{}, fmt.Errorf("ENV %q: want dev or prod", c.Env)
+	}
+	// The fallback below is the listener's own address, which is right only
+	// where the browser reaches the app directly. A deployment sits behind a
+	// proxy, so it names its public origin (patterns/go-config.md rule 8).
+	if c.Env == "prod" && *base == "" {
+		return Config{}, errors.New("ENV=prod: set BASE_URL (or -base-url) to the public origin, e.g. https://chat.example.com")
 	}
 
 	inviteCode, err := readCredential("invite_code")
@@ -171,7 +177,8 @@ func parseConfig(args []string, stderr io.Writer) (Config, error) {
 
 	// The default is only right in development, where the address the browser
 	// uses and the address the app binds are the same. A deployment behind a
-	// proxy passes the real one, and nothing at request time can work it out.
+	// proxy passes the real one, and nothing at request time can work it out:
+	// ENV=prod without it was refused above.
 	c.BaseURL, err = parseBaseURL(cmp.Or(*base, "http://"+net.JoinHostPort(c.Host, c.Port)))
 	if err != nil {
 		return Config{}, err

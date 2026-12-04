@@ -59,9 +59,12 @@ func TestParseConfig_Invalid(t *testing.T) {
 		{name: "ops-port out of range", args: []string{"-ops-port", "70000"}, want: "ops-port"},
 		{name: "log level", args: []string{"-log-level", "chatty"}, want: "want debug, info, warn, or error"},
 		{name: "env", env: "ENV", value: "staging", want: "want dev or prod"},
+		// The listener's own address is no public origin behind a proxy.
+		{name: "prod without a base URL", env: "ENV", value: "prod", want: "BASE_URL"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("BASE_URL", "") // a configured shell must not answer the prod case
 			if tt.env != "" {
 				t.Setenv(tt.env, tt.value)
 			}

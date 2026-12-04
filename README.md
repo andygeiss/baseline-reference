@@ -82,7 +82,8 @@ a long room to walk backwards through it.
 To try a password reset, put an address on the **You** page and ask for a link. With
 no relay configured the default mailer writes the whole message to the log, so the
 link is in `make run`'s output within five seconds. That adapter is refused when
-`ENV=prod`, because a log is not an inbox.
+`ENV=prod`, because a log is not an inbox. `ENV=prod` also needs `BASE_URL`: the
+fallback, the listener's own address, is no public origin behind a proxy.
 
 Configuration: `HOST`, `PORT`, `OPS_PORT`, `DATABASE_URL`, `LOG_LEVEL`, `BASE_URL`,
 `TIMEZONE`, `MAILER`, and the three `SMTP_*` settings are flags with env-var defaults

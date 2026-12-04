@@ -434,7 +434,7 @@ grep -q "smtp-addr" "$WORKDIR/mail1.log" || fail "the error does not name the fl
 grep -q "mailer=log" "$WORKDIR/mail1.log" || fail "the error does not name the other way out"
 
 set +e
-ENV=prod "$WORKDIR/server" -mailer log -database-url "$WORKDIR/never-mail2.db" \
+ENV=prod BASE_URL=https://chat.example.com "$WORKDIR/server" -mailer log -database-url "$WORKDIR/never-mail2.db" \
     >"$WORKDIR/mail2.log" 2>&1
 CODE=$?
 set -e
@@ -443,6 +443,19 @@ set -e
 [ "$CODE" = "2" ] || fail "the logging mailer in production: exit $CODE, want 2"
 grep -q "mailer=smtp" "$WORKDIR/mail2.log" || fail "the error does not name the fix"
 [ ! -e "$WORKDIR/never-mail.db" ] || fail "database created despite a half-configured mailer"
+
+step "config: ENV=prod without BASE_URL is refused"
+# The fallback is the listener's own address, and a deployment sits behind a
+# proxy: every emailed link would point at 127.0.0.1 (patterns/go-config.md
+# rule 8). The mailer here is complete, so BASE_URL is the only thing missing.
+set +e
+ENV=prod BASE_URL= "$WORKDIR/server" -mailer smtp -smtp-addr mail.example.com:587 -smtp-from chat@example.com \
+    -database-url "$WORKDIR/never-base.db" >"$WORKDIR/base.log" 2>&1
+CODE=$?
+set -e
+[ "$CODE" = "2" ] || fail "ENV=prod with no BASE_URL: exit $CODE, want 2"
+grep -q "BASE_URL" "$WORKDIR/base.log" || fail "the error does not name BASE_URL: $(cat "$WORKDIR/base.log")"
+[ ! -e "$WORKDIR/never-base.db" ] || fail "database created despite no BASE_URL"
 
 step "smoke: test ports are free"
 # Without this, a leftover server from an earlier run answers every gate below
