@@ -433,7 +433,7 @@ func TestAnAddressWriteHeldOpenAcrossAResetChangesNothing(t *testing.T) {
 	ta := newTestApp(t)
 	ta.signUp(t, "Ada", "correct-horse")
 	if res, _ := ta.do(t, http.MethodPost, "/profile/email",
-		url.Values{"email": {"ada@example.com"}}, nil); res.StatusCode != http.StatusSeeOther {
+		url.Values{"email": {"ada@example.com"}, "password": {"correct-horse"}}, nil); res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("saving the address: status = %d, want 303", res.StatusCode)
 	}
 	// The reset lands once the credential middleware has read Ada's row, and
@@ -444,10 +444,10 @@ func TestAnAddressWriteHeldOpenAcrossAResetChangesNothing(t *testing.T) {
 	}
 
 	res, _ := ta.do(t, http.MethodPost, "/profile/email",
-		url.Values{"email": {"somebody-else@example.net"}}, nil)
+		url.Values{"email": {"somebody-else@example.net"}, "password": {"correct-horse"}}, nil)
 
-	if res.StatusCode != http.StatusUnauthorized {
-		t.Errorf("status %d, want 401: the credential that sent this is over", res.StatusCode)
+	if res.StatusCode != http.StatusUnprocessableEntity {
+		t.Errorf("status %d, want 422: what was typed is no longer the password", res.StatusCode)
 	}
 	if u, err := ta.users.ByName(t.Context(), "Ada"); err != nil || u.Email != "ada@example.com" {
 		t.Errorf("the address is %q (%v) after a write held open across a reset, want ada@example.com", u.Email, err)
@@ -481,6 +481,50 @@ func TestTheTokenPasswordCheckIsRateLimited(t *testing.T) {
 		}
 		if limited == 0 {
 			t.Error("eight wrong passwords in a row and none was limited")
+		}
+	})
+}
+
+// TestAnAddressChangeTakesThePassword: the next reset link goes to this
+// address, so a session alone must not set it. No password and a wrong one
+// change no row, and the check sits behind the login's limiter
+// (patterns/go-auth-sessions.md rule 1).
+func TestAnAddressChangeTakesThePassword(t *testing.T) {
+	// Made outside the bubble, with a context that never cancels, and on
+	// synctest's clock so the bucket cannot refill while argon2 runs —
+	// TestLoginRateLimit says why.
+	o := newTestOptions(t, withStopping(context.Background()))
+
+	synctest.Test(t, func(t *testing.T) {
+		ta := newTestAppWith(t, o)
+		ta.signUp(t, "Ada", "correct-horse")
+
+		limited := 0
+		for i := range 8 {
+			form := url.Values{"email": {"intruder@example.net"}}
+			if i%2 == 1 {
+				form.Set("password", "a-guess")
+			}
+			res, body := ta.do(t, http.MethodPost, "/profile/email", form, nil)
+			switch res.StatusCode {
+			case http.StatusTooManyRequests:
+				limited++
+				if res.Header.Get("Retry-After") == "" {
+					t.Error("a 429 with no Retry-After")
+				}
+			case http.StatusUnprocessableEntity:
+				if !strings.Contains(body, "That is not your password.") {
+					t.Error("the refusal does not say the password is wrong")
+				}
+			default:
+				t.Errorf("status %d, want 422 or 429", res.StatusCode)
+			}
+		}
+		if limited == 0 {
+			t.Error("eight wrong passwords in a row and none was limited")
+		}
+		if u, err := ta.users.ByName(t.Context(), "Ada"); err != nil || u.Email != "" {
+			t.Errorf("the address is %q (%v), want none: no password was right", u.Email, err)
 		}
 	})
 }

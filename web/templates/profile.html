@@ -21,6 +21,14 @@
          {{with .EmailForm.FieldErrors.email}}aria-invalid="true" aria-describedby="email-error"{{end}}>
   {{with .EmailForm.FieldErrors.email}}<p class="field-error" id="email-error">{{.}}</p>{{end}}
 
+  {{/* The next reset link goes to this address, so changing it takes the
+       password, not only the session (patterns/go-auth-sessions.md). */}}
+  <label for="email-password">Your password</label>
+  <input id="email-password" name="password" type="password" required
+         autocomplete="current-password"
+         {{with .EmailForm.FieldErrors.password}}aria-invalid="true" aria-describedby="email-password-error"{{end}}>
+  {{with .EmailForm.FieldErrors.password}}<p class="field-error" id="email-password-error">{{.}}</p>{{end}}
+
   <button id="email-submit" class="button-primary" type="submit">Save</button>
 </form>
 

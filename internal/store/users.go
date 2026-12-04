@@ -105,10 +105,10 @@ func (s *Users) Rehash(ctx context.Context, id, hash string, version int64) erro
 //
 // version is the password counter as the request read it, and the UPDATE names
 // it. The address is where a reset link is mailed, so whoever writes it can
-// take the account: a request held open across a reset, by a session or a
-// token that reset has ended, must change no row. The baseline's rule 1 asks
-// this of statements a password allowed; this one a credential alone allows,
-// and it names the counter all the same. No row changed is domain.ErrStale.
+// take the account: the write is one a password allowed, and a request held
+// open across a reset, whose password that reset has replaced, must change no
+// row (patterns/go-auth-sessions.md rule 1). No row changed is
+// domain.ErrStale.
 func (s *Users) SetEmail(ctx context.Context, id, email string, version int64) error {
 	res, err := s.db.Write.ExecContext(ctx,
 		`UPDATE users SET email = ? WHERE id = ? AND password_version = ?`, email, id, version)

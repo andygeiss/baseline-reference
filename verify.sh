@@ -1048,7 +1048,7 @@ step "smoke: a reset link is delivered, works once, and ends the other sessions"
 # adapter -> the link (patterns/go-email.md). It runs against the second user,
 # so the browser every gate above uses keeps its session.
 curl -fsS -c "$JAR2" -b "$JAR2" -o /dev/null -X POST "localhost:$PORT/profile/email" \
-    -d "email=intruder@example.com"
+    -H 'X-Forwarded-For: 198.51.100.24' -d "email=intruder@example.com&password=correct-horse"
 # This account also holds a machine token, made under the password the reset is
 # about to replace. The step after this one reads what became of it.
 CODE="$(curl -s -c "$JAR2" -b "$JAR2" -o "$WORKDIR/token-before-reset.html" -w '%{http_code}' \
@@ -1086,7 +1086,7 @@ echo "$LINK" | grep -q "evil.example" && fail "the link was built from the Host 
 echo "$LINK" | grep -q "127.0.0.1:$PORT" || fail "the link was not built from the configured base URL"
 
 TOKEN="${LINK##*t=}"
-# Two requests from the session this reset is about to end, each with its body
+# Three requests from the session this reset is about to end, each with its body
 # held open across it: the server has loaded the account's row and is inside
 # ParseForm for two seconds. They carry the old password, and the step after
 # this one reads their answers. An address each, since each checks a password.
@@ -1102,12 +1102,12 @@ HELDTOKENPID=$!
     -H "Cookie: session=$HELDSESSION" -H 'X-Forwarded-For: 198.51.100.22' \
     "localhost:$PORT/account/delete" > "$WORKDIR/held-delete.code" &
 HELDDELETEPID=$!
-# A third, which checks no password: it sets the address a reset link is mailed
-# to. Signed in when its headers arrive, finished after the reset has ended
-# that session, it would point the next link at whoever the reset locks out.
-( printf 'email='; sleep 2; printf 'elsewhere%%40example.net' ) | curl -s -o /dev/null \
+# A third sets the address a reset link is mailed to. Signed in when its headers
+# arrive, finished after the reset has replaced the password it carries, it
+# would point the next link at whoever the reset locks out.
+( printf 'email=elsewhere%%40example.net&password='; sleep 2; printf 'correct-horse' ) | curl -s -o /dev/null \
     -w '%{http_code}' -T - -X POST -H 'Content-Type: application/x-www-form-urlencoded' \
-    -H "Cookie: session=$HELDSESSION" \
+    -H "Cookie: session=$HELDSESSION" -H 'X-Forwarded-For: 198.51.100.25' \
     "localhost:$PORT/profile/email" > "$WORKDIR/held-email.code" &
 HELDEMAILPID=$!
 sleep 0.4
@@ -1165,11 +1165,11 @@ curl -fsS -c "$JAR3" -b "$JAR3" "localhost:$PORT/profile" > "$WORKDIR/held-profi
     || fail "the account a held-open delete named is gone"
 grep -q 'action="/profile/tokens/' "$WORKDIR/held-profile.html" \
     && fail "a token was made with a password that had been reset"
-# The address write checks no password, so no baseline rule names it. It names
-# the counter all the same: the address is where the next reset link goes.
+# The address write checks the password too, and names the counter like the
+# other two: the address is where the next reset link goes.
 wait "$HELDEMAILPID" || fail "the held-open address request did not finish"
 CODE="$(cat "$WORKDIR/held-email.code")"
-[ "$CODE" = "401" ] || fail "an address write held open across a reset answered $CODE, want 401"
+[ "$CODE" = "422" ] || fail "an address write held open across a reset answered $CODE, want 422"
 grep -q 'value="intruder@example.com"' "$WORKDIR/held-profile.html" \
     || fail "a request held open across the reset changed the address a reset link is mailed to"
 

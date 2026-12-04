@@ -119,7 +119,7 @@ func TestResetLinkWorksOnceAndEndsOtherSessions(t *testing.T) {
 	// Ada is signed in on one machine, and she sets an address there.
 	ta.signUp(t, "Ada", "correct horse battery")
 	if res, _ := ta.do(t, http.MethodPost, "/profile/email",
-		url.Values{"email": {"ada@example.com"}}, nil); res.StatusCode != http.StatusSeeOther {
+		url.Values{"email": {"ada@example.com"}, "password": {"correct horse battery"}}, nil); res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("saving the address: status = %d, want 303", res.StatusCode)
 	}
 	firstMachine := ta.client.Jar
@@ -175,7 +175,7 @@ func TestAResetDeletesTheUsersMachineTokens(t *testing.T) {
 
 	ta.signUp(t, "Ada", "correct horse battery")
 	if res, _ := ta.do(t, http.MethodPost, "/profile/email",
-		url.Values{"email": {"ada@example.com"}}, nil); res.StatusCode != http.StatusSeeOther {
+		url.Values{"email": {"ada@example.com"}, "password": {"correct horse battery"}}, nil); res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("saving the address: status = %d, want 303", res.StatusCode)
 	}
 	secret := ta.makeToken(t, "laptop", "correct horse battery")
@@ -240,7 +240,7 @@ func TestProfileStoresAnAddress(t *testing.T) {
 
 	t.Run("a bad address is refused with the value kept", func(t *testing.T) {
 		res, body := ta.do(t, http.MethodPost, "/profile/email",
-			url.Values{"email": {"not-an-address"}}, nil)
+			url.Values{"email": {"not-an-address"}, "password": {"correct horse battery"}}, nil)
 		if res.StatusCode != http.StatusUnprocessableEntity {
 			t.Fatalf("status = %d, want 422", res.StatusCode)
 		}
@@ -254,11 +254,11 @@ func TestProfileStoresAnAddress(t *testing.T) {
 
 	t.Run("an empty address clears it", func(t *testing.T) {
 		if res, _ := ta.do(t, http.MethodPost, "/profile/email",
-			url.Values{"email": {"ada@example.com"}}, nil); res.StatusCode != http.StatusSeeOther {
+			url.Values{"email": {"ada@example.com"}, "password": {"correct horse battery"}}, nil); res.StatusCode != http.StatusSeeOther {
 			t.Fatalf("saving: status = %d", res.StatusCode)
 		}
 		if res, _ := ta.do(t, http.MethodPost, "/profile/email",
-			url.Values{"email": {""}}, nil); res.StatusCode != http.StatusSeeOther {
+			url.Values{"email": {""}, "password": {"correct horse battery"}}, nil); res.StatusCode != http.StatusSeeOther {
 			t.Fatalf("clearing: status = %d", res.StatusCode)
 		}
 		u, err := ta.users.ByName(t.Context(), "Ada")
@@ -294,8 +294,11 @@ func TestAResetEndsTheLinksIssuedBeforeIt(t *testing.T) {
 	t.Parallel()
 	ta := newTestApp(t)
 	ta.signUp(t, "Ada", "correct horse battery")
+	// From its own client IP: the address change checks a password, so it
+	// spends the login's bucket, and this test spends that bucket on the links.
 	if res, _ := ta.do(t, http.MethodPost, "/profile/email",
-		url.Values{"email": {"ada@example.com"}}, nil); res.StatusCode != http.StatusSeeOther {
+		url.Values{"email": {"ada@example.com"}, "password": {"correct horse battery"}},
+		http.Header{"X-Forwarded-For": {"198.51.100.30"}}); res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("saving the address: status = %d, want 303", res.StatusCode)
 	}
 	ta.client.Jar = emptyJar(t)

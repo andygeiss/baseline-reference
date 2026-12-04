@@ -494,9 +494,10 @@ candidate to feed back into it, per the reproduction protocol in [SPEC.md](SPEC.
   of scripts.
 - **Every statement a password or a reset link allows names the password counter**
   (`internal/store`). `patterns/go-auth-sessions.md` rule 1 asks it of every such
-  statement, and this app has four. A redeemed reset link sets the password and moves the
-  counter. Making a machine token, deleting the account, and the re-hash a sign-in makes
-  when a password was stored under weaker argon2id settings each check a password
+  statement, and this app has five. A redeemed reset link sets the password and moves the
+  counter. Making a machine token, setting the address a reset link goes to, deleting the
+  account, and the re-hash a sign-in makes when a password was stored under weaker
+  argon2id settings each check a password
   against the row their request loaded, and each names that row's counter: a request
   held open across a reset changes no row and is refused like a wrong password. The
   re-hash sets no password, so it leaves the counter where it is and ends no session.
@@ -507,15 +508,14 @@ candidate to feed back into it, per the reproduction protocol in [SPEC.md](SPEC.
   and the reset reads its link and the counter in the transaction that writes, so its
   predicate cannot refuse by itself today — a link another reset has already deleted is
   what refuses.
-- **The address write names the password counter too** (`internal/store/users.go`).
-  No rule asks it: a session or a token alone may set the address, with no password, so
-  rule 1 does not reach the statement. But the address is where a reset link is mailed.
-  A request signed in when its headers arrived, its body held open across a reset, used
-  to re-point the address after that reset had ended its credential, and the next link
-  went to whoever the reset was meant to lock out (found by the check of baseline
-  v6.0.1, 2026-11-10). The write now changes no row and answers 401. **Still open
-  here, and in the baseline:** setting the address asks for no password, so a stolen
-  session can set it and then reset the password.
+- **Setting the address asks for the password** (`internal/app/tokens.go`). The
+  address is where a reset link is mailed, so a session alone that could set it could
+  take the account. Baseline `94cf437` asks for the current password there, as making a
+  token does: checked against the row the request loaded, behind the login's limiter in
+  the login's bucket, and a wrong one, or none, changes no row and answers 422. The
+  write named the counter before any rule asked it (found by the check of baseline
+  v6.0.1, 2026-11-10); a request held open across a reset now gets the 422 a wrong
+  password gets, where it used to get a 401.
 - **Migration 0005 signs everybody out, once.** The counter replaces a time, and a
   stored session recorded the time: there is nothing to read a counter out of. The
   `sessions` table is made again with a nullable `data` column — `NULL` is the mark of a

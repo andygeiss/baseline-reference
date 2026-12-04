@@ -36,35 +36,51 @@ func (a *App) handleProfile(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleEmailSet stores the address a password-reset link would go to, or
-// clears it.
+// clears it, once the password has been typed again.
 //
 // It is the only thing this app does with an address. Nothing renders it to
 // anybody else, nothing sends anything else to it, and leaving it empty is a
 // supported answer — it means this account cannot be recovered.
+//
+// A session alone must not be enough: the next reset link goes to this
+// address, so whoever found a browser unlocked could point it at themselves
+// and take the account. It is a route that checks a password, so it sits
+// behind the login's limiter, in the login's bucket
+// (patterns/go-auth-sessions.md rule 1).
 func (a *App) handleEmailSet(w http.ResponseWriter, r *http.Request) {
-	if !a.parseForm(w, r) {
+	if !a.parseForm(w, r) || !a.allow(w, r) {
 		return
 	}
 	user := userFrom(r.Context())
-	form := emailForm{Email: domain.NormalizeEmail(r.PostFormValue("email"))}
 
+	// The row this request loaded holds a real hash, so argon2 runs whatever
+	// was typed, and a wrong password takes as long as a right one.
+	ok, err := auth.VerifyPassword(user.PasswordHash, r.PostFormValue("password"))
+	if err != nil {
+		a.serverError(w, r, fmt.Errorf("verifying the password of user %s: %w", user.ID, err))
+		return
+	}
+
+	form := emailForm{Email: domain.NormalizeEmail(r.PostFormValue("email"))}
 	if form.Email != "" {
 		form.Check(domain.ValidateEmail(form.Email) == nil, "email",
 			"Write an address like you@example.com.")
 	}
+	form.Check(ok, "password", "That is not your password.")
 	if !form.Valid() {
 		a.renderProfile(w, r, http.StatusUnprocessableEntity, "", profilePage{EmailForm: form})
 		return
 	}
-	// The write names the password counter of the row this request loaded.
-	// Its credential was good when the headers arrived, and the body may have
-	// been held open since: a reset in between has ended that credential, and
-	// the address is where the next reset link would go. No row changed is the
-	// answer a credential that no longer stands gets.
+	// The password was checked against the row this request loaded when its
+	// headers arrived, and the body may have been held open since. The write
+	// names that row's password counter, so a reset that landed in between
+	// changes no row: what was typed is no longer the password, and the
+	// address is where the next reset link would go.
 	switch err := a.users.SetEmail(r.Context(), user.ID, form.Email, user.PasswordVersion); {
 	case err == nil:
 	case errors.Is(err, domain.ErrStale):
-		a.clientError(w, r, http.StatusUnauthorized)
+		form.Check(false, "password", "That is not your password.")
+		a.renderProfile(w, r, http.StatusUnprocessableEntity, "", profilePage{EmailForm: form})
 		return
 	default:
 		a.serverError(w, r, err)

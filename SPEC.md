@@ -68,7 +68,8 @@ does not decode.
 
 **Beside v6.0.1's rule,** found by the check of it and fixed here: the write that sets
 the address a reset link is mailed to names the password counter, so one held open
-across a reset changes no row. No baseline rule asks for that yet.
+across a reset changes no row. Baseline `94cf437` asks for that, and for the password
+on that write, which this reference now asks for too.
 
 **One rule is not followed, and not waived:** the baseline now keeps a blob for what fits
 its blanket 1 MiB cap, and attachments here are blobs under a 3 MiB cap. **And two rules

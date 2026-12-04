@@ -27,14 +27,12 @@ type (
 		Add(ctx context.Context, u *domain.User) error
 		ByName(ctx context.Context, name string) (domain.User, error)
 		ByID(ctx context.Context, id string) (domain.User, error)
-		// Rehash and Delete are statements a password allowed, so each names
-		// the password counter its request loaded, version, and answers
-		// domain.ErrStale when the row has moved on since: a refusal
+		// Rehash, SetEmail and Delete are statements a password allowed, so
+		// each names the password counter its request loaded, version, and
+		// answers domain.ErrStale when the row has moved on since: a refusal
 		// (patterns/go-auth-sessions.md rule 1). Rehash writes a new hash of
 		// the same password and moves nothing.
 		Rehash(ctx context.Context, id, hash string, version int64) error
-		// SetEmail names the counter too, though a credential alone allows
-		// it: the address is where a reset link goes.
 		SetEmail(ctx context.Context, id, email string, version int64) error
 		Delete(ctx context.Context, id string, version int64) error
 	}
