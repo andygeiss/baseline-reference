@@ -73,11 +73,14 @@ func TestCreateRoomTakenSlug(t *testing.T) {
 
 // TestRoomListOffersTheDialogAndTheFallback covers both halves of the
 // create-room control: the invoker button that opens the dialog with no script,
-// and the page a browser without invoker commands can still reach.
+// and the page a browser without invoker commands can still reach. A room
+// exists first, so the empty state's own link cannot stand in for the
+// fallback.
 func TestRoomListOffersTheDialogAndTheFallback(t *testing.T) {
 	t.Parallel()
 	ta := newTestApp(t)
 	ta.signUp(t, "Ada", "correct-horse")
+	ta.makeRoom(t, "General Chat")
 
 	_, body := ta.do(t, http.MethodGet, "/rooms", nil, nil)
 

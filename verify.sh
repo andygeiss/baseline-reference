@@ -627,6 +627,9 @@ grep -q '<dialog id="new-room"' "$WORKDIR/rooms.html" || fail "no dialog to open
 curl -fsS -c "$JAR" -b "$JAR" -o /dev/null "localhost:$PORT/rooms/new" || fail "the dialog has no full-page fallback"
 CODE="$(curl -s -c "$JAR" -b "$JAR" -o /dev/null -w '%{http_code}' -X POST "localhost:$PORT/rooms" -d "name=General Chat")"
 [ "$CODE" = "303" ] || fail "creating a room: got $CODE, want 303"
+# With a room, the empty state's link is gone: the fallback must still be there.
+curl -fsS -c "$JAR" -b "$JAR" -o "$WORKDIR/rooms.html" "localhost:$PORT/rooms"
+grep -q 'href="/rooms/new"' "$WORKDIR/rooms.html" || fail "with rooms, nothing links to the new-room page"
 
 step "smoke: the bottom bar marks where you are"
 # Colour alone would not reach a screen reader (patterns/css-layout.md).

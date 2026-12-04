@@ -4,13 +4,16 @@
 <h1>Rooms</h1>
 
 {{/* The invoker button opens the dialog with no script (stack/html.md).
-     /rooms/new is the same form as a page, for a browser that does not know
-     invoker commands — and it is where a rejected name lands, because an open
-     dialog is never a swap target (patterns/css-motion.md). */}}
+     Invokers are Baseline Newly, so a browser that does not know them gets a
+     button that does nothing: the link beside it is the form as a page, and
+     it is here whether or not there are rooms. /rooms/new is also where a
+     rejected name lands, because an open dialog is never a swap target
+     (patterns/css-motion.md). */}}
 <p class="room-actions">
   <button type="button" command="show-modal" commandfor="new-room">
     <span class="icon icon-plus" aria-hidden="true"></span>New room
   </button>
+  <a href="/rooms/new">New room as a page</a>
 </p>
 
 <dialog id="new-room" aria-labelledby="new-room-title">
