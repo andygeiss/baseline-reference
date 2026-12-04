@@ -1236,7 +1236,7 @@ func TestDeletingAUserLeavesNoRowBehind(t *testing.T) {
 	}
 
 	for _, table := range tableNames(t, db) {
-		for _, col := range textColumns(t, db, table) {
+		for _, col := range columns(t, db, table) {
 			var n int
 			// Identifiers cannot be bound. These come from sqlite_master, never
 			// from anything a request touched.
@@ -1311,23 +1311,22 @@ func tableNames(t *testing.T, db *store.DB) []string {
 	return names
 }
 
-// textColumns lists a table's TEXT columns, which is where a user id can be.
-func textColumns(t *testing.T, db *store.DB, table string) []string {
+// columns lists every column of a table, whatever its declared type:
+// VARCHAR(26), or no type at all, holds an id as well as TEXT does.
+func columns(t *testing.T, db *store.DB, table string) []string {
 	t.Helper()
-	rows, err := db.Read.Query(fmt.Sprintf(`SELECT name, type FROM pragma_table_info(%q)`, table))
+	rows, err := db.Read.Query(fmt.Sprintf(`SELECT name FROM pragma_table_info(%q)`, table))
 	if err != nil {
 		t.Fatalf("reading the columns of %s: %v", table, err)
 	}
 	defer rows.Close()
 	var cols []string
 	for rows.Next() {
-		var name, kind string
-		if err := rows.Scan(&name, &kind); err != nil {
+		var name string
+		if err := rows.Scan(&name); err != nil {
 			t.Fatalf("scanning a column of %s: %v", table, err)
 		}
-		if strings.EqualFold(kind, "TEXT") {
-			cols = append(cols, name)
-		}
+		cols = append(cols, name)
 	}
 	if err := rows.Err(); err != nil {
 		t.Fatalf("reading the columns of %s: %v", table, err)
