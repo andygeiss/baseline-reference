@@ -261,6 +261,13 @@ func snapshot(ctx context.Context, logger *slog.Logger, db *store.DB, dbPath str
 			}
 			return
 		}
+		// SQLite does not fsync what VACUUM INTO writes. Without this a crash
+		// after the rename can leave the day's name on an empty file
+		// (patterns/go-file-uploads.md: written, synced, closed, renamed).
+		if err := syncFile(tmp); err != nil {
+			logger.Error("syncing the snapshot", "path", tmp, "err", err)
+			return
+		}
 		if err := os.Rename(tmp, dst); err != nil {
 			logger.Error("naming the snapshot", "path", dst, "err", err)
 			return
@@ -275,6 +282,20 @@ func snapshot(ctx context.Context, logger *slog.Logger, db *store.DB, dbPath str
 	// every runs write at boot, so a fresh deployment is never a day away from
 	// its first copy.
 	return every(ctx, 24*time.Hour, write)
+}
+
+// syncFile flushes a finished file to the disk and closes it, so a rename
+// that follows never names bytes still in the page cache.
+func syncFile(path string) error {
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
 }
 
 // keptSnapshots is how many snapshot files stay beside the database. Each one
