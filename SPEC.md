@@ -22,7 +22,13 @@ at its root, job and why one line each; each bullet names its long form.
 
 ## Baseline pin
 
-Built against baseline commit **`80f9b72`**, untagged. Its `a29f3df` asks a CLI to `Sync` a
+Built against baseline commit **`94d9f3c`**, untagged: the run of 2026-12-07. Its fixes ask
+`ENV=prod` to refuse an http `BASE_URL`, a CLI to refuse an empty token and name where a
+bad one came from, a mid-body client timeout to report the deadline, `OpsHandler` to ping
+nothing without a database, the edited-tree version test to assert a boot id, and a temp
+file to be synced before its rename; this reference now does all six, and `verify.sh`
+greps for `InsecureSkipVerify`. The deployment-side lines (a writable `TMPDIR`, the proxy
+not optional) fall under the never-deployed waiver. Before it, `80f9b72`. Its `a29f3df` asks a CLI to `Sync` a
 temp file before the rename; `gochat` writes no file that way, so nothing here changes.
 Before it, `40a2a9e` added a checklist box and a tier-1 entry for the deployment setting
 `ENV=prod`, which this reference's deployment already does. Before that, `94cf437`: the fixes from `c2d6734` to it ask
