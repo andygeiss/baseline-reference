@@ -121,11 +121,14 @@ func (Secret) MarshalText() ([]byte, error) { return []byte("REDACTED"), nil }
 // its value shows up in ps and in shell history — so there is no -token flag.
 //
 // Both sources reach one trim and one check. A file usually ends in a newline,
-// and a variable set from one can carry it along. A token that still holds a
-// control character is refused here, by where it came from and never by what
-// it is. A second line in the file is the usual way to get one, and net/http
-// then refuses the Authorization header on every request with an error that
-// names a header and no file (patterns/go-cli.md, Config precedence).
+// and a variable set from one can carry it along. An empty token is refused:
+// sent anyway, the server answers "not signed in", which sends the reader
+// looking at the server instead of at the file. A token that still holds a
+// control character is refused too. A second line in the file is the usual way
+// to get one, and net/http then refuses the Authorization header on every
+// request with an error that names a header and no file. Each refusal names
+// where the token came from, never what it is, and how to fix it
+// (patterns/go-cli.md, Config precedence).
 //
 // A token that cannot be read or is refused is a configuration error, so it
 // prints one line and returns errUsage: the tool exits 2.
@@ -134,17 +137,21 @@ func readToken(path string, stderr io.Writer) (Secret, error) {
 	if path != "" {
 		b, err := os.ReadFile(path)
 		if err != nil {
-			fmt.Fprintf(stderr, "gochat: read token file: %v\n", err)
+			fmt.Fprintf(stderr, "gochat: %v — fix -token-file or GOCHAT_TOKEN_FILE\n", err)
 			return "", errUsage
 		}
-		from, token = "the token file "+path, string(b)
+		from, token = fmt.Sprintf("token file %q", path), string(b)
 	}
 	token = strings.TrimSpace(token)
-	if strings.ContainsFunc(token, unicode.IsControl) {
-		fmt.Fprintf(stderr, "gochat: %s holds a control character: a token is one line, with nothing after it\n", from)
-		return "", errUsage
+	switch {
+	case token == "":
+		fmt.Fprintf(stderr, "gochat: no token in %s — put it there, or name a file with -token-file or GOCHAT_TOKEN_FILE\n", from)
+	case strings.ContainsFunc(token, unicode.IsControl):
+		fmt.Fprintf(stderr, "gochat: the token in %s holds a control character — write only the token, on one line\n", from)
+	default:
+		return Secret(token), nil
 	}
-	return Secret(token), nil
+	return "", errUsage
 }
 
 // noArguments refuses a command that takes none and was given some. flag stops

@@ -378,8 +378,56 @@ func TestAMissingTokenFileIsReported(t *testing.T) {
 	if !errors.Is(err, errUsage) {
 		t.Fatalf("err = %v, want a usage error", err)
 	}
-	if !strings.Contains(errs.String(), "token file") || strings.Count(errs.String(), "\n") != 1 {
-		t.Errorf("stderr = %q, want one line naming the token file", errs.String())
+	// The line names the file and the two settings that pick it: the fix.
+	if !strings.Contains(errs.String(), "/no/such/file") || !strings.Contains(errs.String(), "-token-file or GOCHAT_TOKEN_FILE") ||
+		strings.Count(errs.String(), "\n") != 1 {
+		t.Errorf("stderr = %q, want one line naming the token file and how to fix it", errs.String())
+	}
+}
+
+// TestAnEmptyTokenIsRefused: an empty file, a blank variable, or no token at
+// all would be sent as no token, and the server's "not signed in" sends the
+// reader looking at the server. The tool says which source was empty and how
+// to fill it, before it sends anything (patterns/go-cli.md, Config precedence).
+func TestAnEmptyTokenIsRefused(t *testing.T) {
+	// No t.Parallel: t.Setenv below forbids it.
+	called := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		called = true
+		w.Write([]byte(`{"name":"Ada"}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	empty := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(empty, []byte("\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GOCHAT_TOKEN_FILE", "")
+
+	for _, tt := range []struct {
+		name, env, file, names string
+	}{
+		{"an empty file", "gochat_not_this_one", empty, empty},
+		{"a blank variable", " \n", "", "$GOCHAT_TOKEN"},
+		{"no token anywhere", "", "", "$GOCHAT_TOKEN"},
+	} {
+		t.Setenv("GOCHAT_TOKEN", tt.env)
+		args := []string{"whoami", "-addr", srv.URL}
+		if tt.file != "" {
+			args = append(args, "-token-file", tt.file)
+		}
+		var out, errs bytes.Buffer
+		err := run(t.Context(), args, strings.NewReader(""), &out, &errs)
+		if !errors.Is(err, errUsage) {
+			t.Errorf("%s: err = %v, want a usage error", tt.name, err)
+		}
+		if !strings.Contains(errs.String(), "no token in") || !strings.Contains(errs.String(), tt.names) ||
+			!strings.Contains(errs.String(), "-token-file or GOCHAT_TOKEN_FILE") || strings.Count(errs.String(), "\n") != 1 {
+			t.Errorf("%s: stderr = %q, want one line naming the source and the fix", tt.name, errs.String())
+		}
+	}
+	if called {
+		t.Error("a request was sent with no token")
 	}
 }
 

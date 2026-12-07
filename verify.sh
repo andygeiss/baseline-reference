@@ -1025,6 +1025,17 @@ set -e
 [ "$CODE" = "2" ] || fail "a two-line token variable exited $CODE, want 2"
 grep -q 'control character' "$WORKDIR/token.err" || fail "the refusal does not say what is wrong: $(cat "$WORKDIR/token.err")"
 grep -q "$SECRET\|gochat_pasted_twice" "$WORKDIR/token.err" && fail "the refusal prints the token"
+
+step "smoke: an empty token is refused before anything is sent"
+# patterns/go-cli.md, Config precedence: sent as no token, it reads as "not
+# signed in", and the reader looks at the server instead of the file.
+: > "$WORKDIR/token-empty"
+set +e
+GOCHAT_TOKEN_FILE="$WORKDIR/token-empty" "$WORKDIR/gochat" whoami >/dev/null 2>"$WORKDIR/token.err"; CODE=$?
+set -e
+[ "$CODE" = "2" ] || fail "an empty token file exited $CODE, want 2"
+grep -q "no token in token file" "$WORKDIR/token.err" || fail "the refusal does not name the source: $(cat "$WORKDIR/token.err")"
+grep -q -- "-token-file or GOCHAT_TOKEN_FILE" "$WORKDIR/token.err" || fail "the refusal does not name the fix: $(cat "$WORKDIR/token.err")"
 unset GOCHAT_ADDR GOCHAT_TOKEN_FILE
 
 step "smoke: another signed-in user cannot revoke your token"
