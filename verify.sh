@@ -231,6 +231,13 @@ DEPS="$(go list -deps ./internal/anthropic | grep baseline-reference | grep -v '
 [ "$DEPS" = "github.com/andygeiss/baseline-reference/v6/internal/domain" ] \
     || fail "internal/anthropic depends on more than the domain: $DEPS"
 
+step "no HTTP client skips certificate verification"
+# patterns/go-http-client.md, tier 1: a certificate that fails to verify is the
+# system working. Both adapters dial with a clone of the default transport; a
+# test that wants TLS uses httptest's own client, never this switch.
+BAD="$(grep -rln 'InsecureSkipVerify' --include='*.go' . || true)"
+[ -z "$BAD" ] || fail "InsecureSkipVerify is set: $BAD"
+
 step "the prompt lives in the domain, not in an adapter"
 # One prompt, shared. An adapter carrying its own copy is two products that
 # answer differently depending on a flag nobody connects to the symptom.
