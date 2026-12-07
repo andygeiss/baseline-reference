@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/andygeiss/baseline-reference/v6/internal/domain"
 )
@@ -381,6 +382,33 @@ func TestACancelWhileTheReplyIsReadReturnsTheContextsError(t *testing.T) {
 	}
 	if err != nil && strings.Contains(err.Error(), "decoding the reply") {
 		t.Errorf("Reply() = %v: the app's own cancel reads as a reply that does not decode", err)
+	}
+}
+
+// TestATimeoutWhileTheReplyIsReadIsADeadline: the answer's headers have
+// arrived and the client's Timeout runs out while the body is read. The
+// request's context never sees that deadline — only the body read does — and
+// it is a slow model, not a reply that does not decode
+// (patterns/go-http-client.md, One request, end to end).
+func TestATimeoutWhileTheReplyIsReadIsADeadline(t *testing.T) {
+	t.Parallel()
+	held := make(chan struct{})
+	a := serving(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("content-type", "application/json")
+		w.Write([]byte(`{"stop_reason":`)) // the headers and the start of an answer
+		w.(http.Flusher).Flush()
+		<-held // and the rest never comes
+	})
+	t.Cleanup(func() { close(held) }) // after serving's: Close waits for the handler
+	a.http.Timeout = 200 * time.Millisecond
+
+	_, err := a.Reply(t.Context(), history())
+
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("Reply() = %v, want context.DeadlineExceeded", err)
+	}
+	if err != nil && strings.Contains(err.Error(), "decoding the reply") {
+		t.Errorf("Reply() = %v: a timeout reads as a reply that does not decode", err)
 	}
 }
 

@@ -171,6 +171,12 @@ func (a *Assistant) Reply(ctx context.Context, history []domain.Message) (string
 		if cerr := ctx.Err(); cerr != nil {
 			return "", fmt.Errorf("asking the model: %w", cerr)
 		}
+		// The Client's Timeout running out mid-body: the context never sees
+		// it, the body read does. A slow model, not a reply that does not
+		// decode.
+		if errors.Is(err, context.DeadlineExceeded) {
+			return "", fmt.Errorf("asking the model: %w", context.DeadlineExceeded)
+		}
 		// No %w: the decoder's text quotes the answer, and the answer is the
 		// model's words about the room's conversation.
 		return "", errors.New("decoding the reply")

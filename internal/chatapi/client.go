@@ -264,7 +264,9 @@ func decode(res *http.Response, out any) error {
 		// process. No %w on the decoder's error: its text quotes the answer.
 		// The context's error first, wrapped with the operation: a cancel that
 		// lands while the body is read is the caller giving up, not a bad
-		// answer, and errors.Is still finds it.
+		// answer, and errors.Is still finds it. res.Request's context, not the
+		// caller's: net/http puts the Client's Timeout on that one, so a
+		// timeout mid-body reports context.DeadlineExceeded too.
 		if err := json.UnmarshalRead(io.LimitReader(res.Body, maxBody), out); err != nil {
 			return fmt.Errorf("chatapi: decode answer: %w",
 				cmp.Or(res.Request.Context().Err(), errors.New("the answer is not the JSON this client expects")))
