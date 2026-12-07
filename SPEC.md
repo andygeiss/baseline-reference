@@ -22,7 +22,8 @@ at its root, job and why one line each; each bullet names its long form.
 
 ## Baseline pin
 
-Built against baseline commit **`94d9f3c`**, untagged: the run of 2026-12-07. Its fixes ask
+Built against baseline commit **`5e657bb`**, untagged. It drops the per-document 90-day
+warning from `SKILL.md` and the README; nothing here reads it. Before it, `94d9f3c`: the run of 2026-12-07. Its fixes ask
 `ENV=prod` to refuse an http `BASE_URL`, a CLI to refuse an empty token and name where a
 bad one came from, a mid-body client timeout to report the deadline, `OpsHandler` to ping
 nothing without a database, the edited-tree version test to assert a boot id, and a temp
