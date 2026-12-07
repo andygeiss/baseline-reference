@@ -95,7 +95,7 @@ func parseConfig(args []string, stderr io.Writer) (Config, error) {
 	fs.StringVar(&c.DBPath, "database-url", cmp.Or(os.Getenv("DATABASE_URL"), "app.db"), "SQLite file path (env DATABASE_URL)")
 	level := fs.String("log-level", cmp.Or(os.Getenv("LOG_LEVEL"), "info"), "debug|info|warn|error (env LOG_LEVEL)")
 	fs.StringVar(&c.Assistant, "assistant", cmp.Or(os.Getenv("ASSISTANT"), "echo"), "echo|anthropic — who answers a mention (env ASSISTANT)")
-	base := fs.String("base-url", os.Getenv("BASE_URL"), "public address, e.g. https://chat.example.com — emailed links are built from it (env BASE_URL, default http://<host>:<port>; required with ENV=prod)")
+	base := fs.String("base-url", os.Getenv("BASE_URL"), "public address, e.g. https://chat.example.com — emailed links are built from it (env BASE_URL, default http://<host>:<port>; required, and https, with ENV=prod)")
 	zone := fs.String("timezone", cmp.Or(os.Getenv("TIMEZONE"), "UTC"), "IANA zone every time is shown in, e.g. Europe/Berlin (env TIMEZONE)")
 	fs.StringVar(&c.Mailer, "mailer", cmp.Or(os.Getenv("MAILER"), "log"), "log|smtp — how a password-reset link is delivered (env MAILER)")
 	fs.StringVar(&c.SMTPAddr, "smtp-addr", os.Getenv("SMTP_ADDR"), "relay host:port, required by -mailer=smtp (env SMTP_ADDR)")
@@ -182,6 +182,12 @@ func parseConfig(args []string, stderr io.Writer) (Config, error) {
 	c.BaseURL, err = parseBaseURL(cmp.Or(*base, "http://"+net.JoinHostPort(c.Host, c.Port)))
 	if err != nil {
 		return Config{}, err
+	}
+	// A deployment's public origin is the proxy's TLS listener. An http one
+	// mails every reset link in the clear, and the Secure cookie ENV=prod sets
+	// would never come back over it (patterns/go-config.md rule 8).
+	if c.Env == "prod" && c.BaseURL.Scheme != "https" {
+		return Config{}, fmt.Errorf("ENV=prod: base-url %q: want https — set BASE_URL (or -base-url) to the public https:// origin", c.BaseURL.String())
 	}
 
 	smtpPassword, err := readCredential("smtp_password")

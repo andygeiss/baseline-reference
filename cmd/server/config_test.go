@@ -61,6 +61,9 @@ func TestParseConfig_Invalid(t *testing.T) {
 		{name: "env", env: "ENV", value: "staging", want: "want dev or prod"},
 		// The listener's own address is no public origin behind a proxy.
 		{name: "prod without a base URL", env: "ENV", value: "prod", want: "BASE_URL"},
+		// A link mailed from production travels over the proxy's TLS, or not
+		// at all (patterns/go-config.md rule 8).
+		{name: "prod with an http base URL", env: "ENV", value: "prod", args: []string{"-base-url", "http://chat.example.com"}, want: "want https"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

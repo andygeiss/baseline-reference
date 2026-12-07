@@ -457,6 +457,19 @@ set -e
 grep -q "BASE_URL" "$WORKDIR/base.log" || fail "the error does not name BASE_URL: $(cat "$WORKDIR/base.log")"
 [ ! -e "$WORKDIR/never-base.db" ] || fail "database created despite no BASE_URL"
 
+step "config: ENV=prod with an http BASE_URL is refused"
+# A deployment's public origin is the proxy's TLS listener; an http one mails
+# every reset link in the clear (patterns/go-config.md rule 8). The mailer here
+# is complete, so the scheme is the only thing wrong.
+set +e
+ENV=prod BASE_URL=http://chat.example.com "$WORKDIR/server" -mailer smtp -smtp-addr mail.example.com:587 -smtp-from chat@example.com \
+    -database-url "$WORKDIR/never-http.db" >"$WORKDIR/http.log" 2>&1
+CODE=$?
+set -e
+[ "$CODE" = "2" ] || fail "ENV=prod with an http BASE_URL: exit $CODE, want 2"
+grep -q "want https" "$WORKDIR/http.log" || fail "the error does not ask for https: $(cat "$WORKDIR/http.log")"
+[ ! -e "$WORKDIR/never-http.db" ] || fail "database created despite an http BASE_URL"
+
 step "smoke: test ports are free"
 # Without this, a leftover server from an earlier run answers every gate below
 # and the gauntlet passes on the wrong binary.
