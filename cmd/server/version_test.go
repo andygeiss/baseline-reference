@@ -2,7 +2,9 @@ package main
 
 import (
 	"runtime/debug"
+	"strconv"
 	"testing"
+	"time"
 )
 
 // TestResolveVersion covers all three cases, which is only possible because
@@ -18,9 +20,11 @@ func TestResolveVersion(t *testing.T) {
 		}
 	}
 
-	// want == "" means: any name, so long as it is not the version string the
-	// toolchain reported. Those cases produce a boot id, which changes between
-	// runs, so there is no fixed string to assert against.
+	// want == "" means: a boot id. It changes between runs, so there is no
+	// fixed string to assert against, and two calls in one millisecond return
+	// the same one, so two calls differing proves nothing either. What holds is
+	// its shape: base-36 milliseconds, read between the clock before the call
+	// and the clock after it (patterns/go-performance.md).
 	tests := []struct {
 		name string
 		info *debug.BuildInfo
@@ -70,19 +74,21 @@ func TestResolveVersion(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+			before := time.Now().UnixMilli()
 			got := resolveVersion(tt.info)
-			switch {
-			case tt.want != "":
+			after := time.Now().UnixMilli()
+			if tt.want != "" {
 				if got != tt.want {
 					t.Errorf("resolveVersion() = %q, want %q", got, tt.want)
 				}
-			case got == "":
-				t.Error("resolveVersion() = \"\", want a boot id")
-			case got == tt.info.Main.Version:
-				// The regression this whole function exists to prevent: a
-				// string that repeats itself across edits reaching the asset
-				// cache-buster.
-				t.Errorf("resolveVersion() = %q, which repeats after every edit", got)
+				return
+			}
+			// The regression this whole function exists to prevent: a string
+			// that repeats itself across edits — the tag, the commit — reaching
+			// the asset cache-buster. Only a boot id lands in this window.
+			ms, err := strconv.ParseInt(got, 36, 64)
+			if err != nil || ms < before || ms > after {
+				t.Errorf("resolveVersion() = %q, want a boot id: base-36 milliseconds between %d and %d", got, before, after)
 			}
 		})
 	}
