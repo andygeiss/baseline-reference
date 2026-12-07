@@ -12,14 +12,18 @@ import (
 // OpsHandler serves /healthz and /debug/pprof on the localhost ops listener.
 // The health ping uses the read pool: a ping queued behind the write pool's
 // single connection times out during any long write — a healthy app flapping 503.
+// A nil readDB means no database: there is nothing to ping, and the app is up
+// (patterns/go-http-server.md).
 func OpsHandler(readDB *sql.DB, version string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), time.Second)
 		defer cancel()
 		status, state := http.StatusOK, "ok"
-		if err := readDB.PingContext(ctx); err != nil {
-			status, state = http.StatusServiceUnavailable, "unavailable"
+		if readDB != nil { // nil: no database, nothing to ping
+			if err := readDB.PingContext(ctx); err != nil {
+				status, state = http.StatusServiceUnavailable, "unavailable"
+			}
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(status)
