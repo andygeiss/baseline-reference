@@ -22,7 +22,10 @@ at its root, job and why one line each; each bullet names its long form.
 
 ## Baseline pin
 
-Built against baseline commit **`5e657bb`**, untagged. It drops the per-document 90-day
+Built against baseline commit **`828a2d0`**, untagged. It moves the Go pin to 1.27.5, a
+security release fixing `encoding/json`, `encoding/json/v2`, `mime`, `mime/multipart` and
+`net/http`, all of which this reference imports; nothing in the source changes. Before it,
+`5e657bb` drops the per-document 90-day
 warning from `SKILL.md` and the README; nothing here reads it. Before it, `94d9f3c`: the run of 2026-12-07. Its fixes ask
 `ENV=prod` to refuse an http `BASE_URL`, a CLI to refuse an empty token and name where a
 bad one came from, a mid-body client timeout to report the deadline, `OpsHandler` to ping
